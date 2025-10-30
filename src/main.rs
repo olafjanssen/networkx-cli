@@ -328,11 +328,12 @@ fn main() -> Result<()> {
                 (parts[0].to_string(), parts[1].to_string())
             };
             let (k, val) = parse_key_value(&pair[1])?;
-            let uid = *label_to_id.entry(u.clone()).or_insert_with(|| graph.add_node(u.clone()));
-            let vid = *label_to_id.entry(v.clone()).or_insert_with(|| graph.add_node(v.clone()));
-            graph.add_edge(uid, vid, 1.0);
             let key = (u.clone(), v.clone());
-            edges.insert(key.clone());
+            if !edges.contains(&key) {
+                return Err(anyhow!(
+                    "edge {u},{v} does not exist; add it first with --add-edge"
+                ));
+            }
             edge_attrs.entry(key).or_insert_with(Default::default).insert(k, val);
         }
     }

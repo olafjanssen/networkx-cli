@@ -89,3 +89,23 @@ echo '{}' | nxcli \
 - Supports `json` (NetworkX node_link_data, default) and `edgelist` formats for I/O.
 - Uses [`networkx-rs`](https://github.com/d4rkart/networkx-rust) under the hood.
 
+## Nushell wrapper (optional)
+
+Convenience helpers live in `nushell/nx.nu` for ergonomic JSON edits:
+
+```nu
+source nushell/nx.nu
+
+# Start an empty graph, add node with attr and edge with attr, normalize via CLI
+nx init | from json \
+| do { nx add-node a {color: red, weight: 2} } | from json \
+| do { nx add-edge a b {capacity: 3} } \
+| nx normalize
+```
+
+Or mutate a file in-place:
+
+```nu
+open graph.json | do { nx add-node c {role: hub} } | save -f graph.json
+```
+
