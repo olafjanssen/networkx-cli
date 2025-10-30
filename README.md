@@ -74,6 +74,16 @@ echo '{
 # => attributes like node.color, node.weight and link.capacity are preserved in output
 ```
 
+- Set attributes via flags (from empty graph):
+
+```bash
+echo '{}' | nxcli \
+  --set-node-attr a color=\"red\" \
+  --set-node-attr a weight=2 \
+  --set-edge-attr a,b capacity=3
+# => node a has {"color":"red","weight":2}; edge a->b has {"capacity":3}
+```
+
 ## Notes
 
 - Supports `json` (NetworkX node_link_data, default) and `edgelist` formats for I/O.

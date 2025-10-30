@@ -94,6 +94,38 @@ fn json_preserves_attributes() {
     assert_eq!(ab["capacity"], 3);
 }
 
+#[test]
+fn json_set_attributes_via_flags() {
+    // Start from empty and set attrs via flags
+    let exe = assert_cmd::cargo::cargo_bin!("networkx-cli");
+    let mut child = Command::new(exe)
+        .args([
+            "--set-node-attr", "a", "color=\"red\"",
+            "--set-node-attr", "a", "weight=2",
+            "--set-edge-attr", "a,b", "capacity=3",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawn");
+    {
+        let stdin = child.stdin.as_mut().expect("stdin");
+        stdin.write_all(b"{}\n").expect("write stdin");
+    }
+    let out = child.wait_with_output().expect("wait");
+    assert!(out.status.success());
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json parse");
+
+    let nodes = v["nodes"].as_array().unwrap();
+    let a = nodes.iter().find(|n| n["id"] == "a").unwrap();
+    assert_eq!(a["color"], "red");
+    assert_eq!(a["weight"], 2);
+
+    let links = v["links"].as_array().unwrap();
+    let ab = links.iter().find(|e| e["source"] == "a" && e["target"] == "b").unwrap();
+    assert_eq!(ab["capacity"], 3);
+}
+
 
 #[test]
 fn edgelist_roundtrip_and_mutation() {

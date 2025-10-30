@@ -36,6 +36,14 @@ struct Cli {
     #[arg(long = "add-edge", action = ArgAction::Append)]
     add_edges: Vec<String>,
 
+    /// Set a node attribute: repeatable as: --set-node-attr ID KEY=VALUE
+    #[arg(long = "set-node-attr", value_names = ["ID","KEY=VALUE"], num_args = 2, action = ArgAction::Append)]
+    set_node_attrs: Vec<String>,
+
+    /// Set an edge attribute: repeatable as: --set-edge-attr U,V KEY=VALUE
+    #[arg(long = "set-edge-attr", value_names = ["U,V","KEY=VALUE"], num_args = 2, action = ArgAction::Append)]
+    set_edge_attrs: Vec<String>,
+
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -67,6 +75,18 @@ fn parse_edge_specs(specs: &[String]) -> Result<Vec<(String, String)>> {
         edges.push((parts[0].clone(), parts[1].clone()));
     }
     Ok(edges)
+}
+
+fn parse_key_value(kv: &str) -> Result<(String, serde_json::Value)> {
+    let Some((k, v)) = kv.split_once('=') else {
+        return Err(anyhow!("attribute must be KEY=VALUE: '{kv}'"));
+    };
+    // Try to parse VALUE as JSON; fall back to string
+    let value = match serde_json::from_str::<serde_json::Value>(v) {
+        Ok(val) => val,
+        Err(_) => serde_json::Value::String(v.to_string()),
+    };
+    Ok((k.to_string(), value))
 }
 
 fn load_edgelist(
@@ -272,6 +292,49 @@ fn main() -> Result<()> {
             }
         }
         None => {}
+    }
+
+    // Attribute mutations
+    if !cli.set_node_attrs.is_empty() {
+        // Each occurrence appends two values; the Vec contains a flat sequence
+        if cli.set_node_attrs.len() % 2 != 0 {
+            return Err(anyhow!("--set-node-attr expects pairs: ID KEY=VALUE"));
+        }
+        let mut it = cli.set_node_attrs.chunks_exact(2);
+        for pair in &mut it {
+            let id = pair[0].clone();
+            let (k, v) = parse_key_value(&pair[1])?;
+            // Ensure node exists
+            if !label_to_id.contains_key(&id) {
+                let nid = graph.add_node(id.clone());
+                label_to_id.insert(id.clone(), nid);
+            }
+            node_attrs.entry(id.clone()).or_insert_with(Default::default).insert(k, v);
+        }
+    }
+    if !cli.set_edge_attrs.is_empty() {
+        if cli.set_edge_attrs.len() % 2 != 0 {
+            return Err(anyhow!("--set-edge-attr expects pairs: U,V KEY=VALUE"));
+        }
+        let mut it = cli.set_edge_attrs.chunks_exact(2);
+        for pair in &mut it {
+            let endpoints = &pair[0];
+            let (u, v) = {
+                let replaced = endpoints.replace(',', " ");
+                let parts: Vec<&str> = replaced.split_whitespace().collect();
+                if parts.len() != 2 {
+                    return Err(anyhow!("edge must be U,V or 'U V': '{endpoints}'"));
+                }
+                (parts[0].to_string(), parts[1].to_string())
+            };
+            let (k, val) = parse_key_value(&pair[1])?;
+            let uid = *label_to_id.entry(u.clone()).or_insert_with(|| graph.add_node(u.clone()));
+            let vid = *label_to_id.entry(v.clone()).or_insert_with(|| graph.add_node(v.clone()));
+            graph.add_edge(uid, vid, 1.0);
+            let key = (u.clone(), v.clone());
+            edges.insert(key.clone());
+            edge_attrs.entry(key).or_insert_with(Default::default).insert(k, val);
+        }
     }
 
     // Output
